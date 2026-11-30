@@ -605,6 +605,11 @@ function getIngredientCategory(name) {
     return '📦 其他物资';
 }
 
+// 冻品判定只认食材分类库（customCategories）里的属性，不做关键词猜测
+function isFrozenIngredient(name){
+    return customCategories[name] === '🧊 冻品/半成品';
+}
+
 function switchPage(pageId,btn){
 document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
 document.getElementById('page-'+pageId).classList.add('active');
@@ -1248,7 +1253,7 @@ function checkFirstDayFrozenNotice(){
         const frozen = [];
         ings.forEach(ing => {
             if(ing.name.startsWith('【备注】')) return;
-            if(getIngredientCategory(ing.name) === '🧊 冻品/半成品') frozen.push(ing.name);
+            if(isFrozenIngredient(ing.name)) frozen.push(ing.name);
         });
         if(frozen.length) hits.push({ dish: dish.replace('【午】',''), frozen });
     });
@@ -1536,10 +1541,9 @@ function getCalculatedDayItems(day) {
         const isLunch = dish.startsWith('【午】');
         ingList.forEach(ing => {
             if (ing.name.startsWith('【备注】')) return;
-            const cat = getIngredientCategory(ing.name);
             const key = ing.name + '|' + ing.unit;
             // 提前采购只针对午餐冻品：当天午餐冻品已在前一天买过，不重复列；晚餐冻品当天买，照常列出
-            if (mergeFrozen && currentIndex > 0 && cat === '🧊 冻品/半成品' && isLunch) return;
+            if (mergeFrozen && currentIndex > 0 && isFrozenIngredient(ing.name) && isLunch) return;
             if (!currentItems[key]) currentItems[key] = { name: ing.name, unit: ing.unit, qty: 0 };
             currentItems[key].qty += Number(ing.amount) * scale;
         });
@@ -1553,8 +1557,7 @@ function getCalculatedDayItems(day) {
             if (!ingList) return;
             ingList.forEach(ing => {
                 if (ing.name.startsWith('【备注】')) return;
-                const cat = getIngredientCategory(ing.name);
-                if (cat === '🧊 冻品/半成品') {
+                if (isFrozenIngredient(ing.name)) {
                     const key = ing.name + '|' + ing.unit;
                     if (!currentItems[key]) currentItems[key] = { name: ing.name, unit: ing.unit, qty: 0 };
                     currentItems[key].qty += Number(ing.amount) * scale;
@@ -1583,7 +1586,7 @@ function getFrozenWarning(day){
         let hasFrozen = (menu[nextDay] || []).some(dish => {
             if (!dish.startsWith('【午】')) return false; // 只提示次日午餐冻品已并入
             const ings = findRecipe(dish);
-            return ings && ings.some(i => !i.name.startsWith('【备注】') && getIngredientCategory(i.name) === '🧊 冻品/半成品');
+            return ings && ings.some(i => !i.name.startsWith('【备注】') && isFrozenIngredient(i.name));
         });
         if (hasFrozen) return `<div class="warn" style="background:#e3f2fd;color:#1565c0;margin-bottom:10px">❄️ 已自动包含「${esc(nextDay)}」的冻品</div>`;
     }
