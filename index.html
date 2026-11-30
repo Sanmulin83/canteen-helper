@@ -517,7 +517,8 @@ function tn(base){ return base + '_' + seasonMode; }
 let recipes=JSON.parse(localStorage.getItem(localKey('local_recipes'))||'{}');
 let aliases=JSON.parse(localStorage.getItem('local_aliases')||'{}');
 let menu=JSON.parse(localStorage.getItem(localKey('local_menu'))||'null');
-let customCategories=JSON.parse(localStorage.getItem('custom_categories')||'{}'); 
+let customCategories=JSON.parse(localStorage.getItem('custom_categories')||'{}');
+let autoCategories=JSON.parse(localStorage.getItem('auto_categories')||'{}'); // 自动入库的食材标记，手动改过后清除
 let editingDishName=null;
 let missingDishesQueue=[];
 let totalMissingCount=0;
@@ -561,6 +562,7 @@ function saveLocalData(){
     localStorage.setItem('local_aliases',JSON.stringify(aliases));
     localStorage.setItem(localKey('local_menu'),JSON.stringify(menu));
     localStorage.setItem('custom_categories',JSON.stringify(customCategories));
+    localStorage.setItem('auto_categories',JSON.stringify(autoCategories));
     localStorage.setItem('deleted_items', JSON.stringify(deletedItems));
     localStorage.setItem('edited_items', JSON.stringify(editedItems));
 }
@@ -845,9 +847,13 @@ function renderCategoryManager() {
     sortedIngredients.forEach(ing => {
         let currentCat = getIngredientCategory(ing);
         let optionsHtml = ALL_CATEGORIES.map(cat => `<option value="${esc(cat)}" ${cat === currentCat ? 'selected' : ''}>${esc(cat)}</option>`).join('');
+        const auto = !!autoCategories[ing];
+        const tag = auto
+            ? '<span style="font-size:11px;color:#9e9e9e;background:#f0f0f0;padding:1px 6px;border-radius:4px;margin-left:6px">自动</span>'
+            : '<span style="font-size:11px;color:#2e7d32;background:#e8f5e9;padding:1px 6px;border-radius:4px;margin-left:6px">手动</span>';
         html += `<div class="cat-edit-item">
             <input type="checkbox" class="checkbox-item cat-checkbox" value="${esc(ing)}">
-            <span>${esc(ing)}</span>
+            <span>${esc(ing)}${tag}</span>
             <select data-action="changeCategory" data-name="${esc(ing)}">${optionsHtml}</select>
         </div>`;
     });
@@ -865,6 +871,7 @@ async function saveCategoryCloud(){
 
 async function changeIngredientCategory(ingName, newCat) {
     customCategories[ingName] = newCat;
+    delete autoCategories[ingName]; // 手动改过后不再算自动
     saveLocalData();
     showToast(`已修改「${ingName}」的分类`);
     if(storageMode === 'cloud' && currentUser) {
@@ -880,7 +887,7 @@ async function batchChangeCategory() {
     if(checkboxes.length === 0) return uiAlert('请先勾选要修改的食材', { title:'未选择食材', icon:'☑️' });
     const newCat = document.getElementById('batch-cat-select').value;
     if(!newCat) return uiAlert('请选择要修改成哪个分类', { title:'未选择分类', icon:'🏷️' });
-    checkboxes.forEach(cb => { customCategories[cb.value] = newCat; });
+    checkboxes.forEach(cb => { customCategories[cb.value] = newCat; delete autoCategories[cb.value]; });
     saveLocalData();
     renderCategoryManager();
     showToast(`已批量修改 ${checkboxes.length} 个食材的分类`);
@@ -895,6 +902,7 @@ async function batchChangeCategory() {
 async function resetCategories() {
     if(!(await uiConfirm('确定要清空所有手动修改的分类吗？', {title:'重置分类', icon:'🔄'}))) return;
     customCategories = {};
+    autoCategories = {};
     saveLocalData();
     renderCategoryManager();
     showToast('已重置为系统默认分类');
@@ -921,7 +929,7 @@ if (noteVal) { ings.push({name: `【备注】${noteVal}`, amount: 0, unit: ''});
 // 半自动：分类库里没有的食材，自动把系统猜测分类写入，后续可在分类管理手动改
 ings.forEach(ing=>{
     if(ing.name.startsWith('【备注】')) return;
-    if(!customCategories[ing.name]) customCategories[ing.name] = getIngredientCategory(ing.name);
+    if(!customCategories[ing.name]){ customCategories[ing.name] = getIngredientCategory(ing.name); autoCategories[ing.name]=true; }
 });
 if(ings.length===0)return uiAlert('请至少填写一条有效食材', { title:'缺少食材', icon:'🥬' });
 if(editingDishName&&editingDishName!==name)delete recipes[editingDishName];
@@ -960,7 +968,8 @@ function exportRecipesJSON(){
 const exportData={
     菜品:Object.keys(recipes).map(name=>({name:name,ingredients:recipes[name]})),
     别名表:aliases,
-    分类表:customCategories
+    分类表:customCategories,
+    自动表:autoCategories
 };
 const blob=new Blob([JSON.stringify(exportData,null,2)],{type:'application/json;charset=utf-8'});
 const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`菜品库_${new Date().toISOString().slice(0,10)}.json`;a.click();showToast('✅ 导出成功');
@@ -978,6 +987,7 @@ const rawDishes=Array.isArray(json)?json:json['菜品'];
 if(!Array.isArray(rawDishes)||rawDishes.length===0)throw new Error('未找到"菜品"列表');
 const aliasData=(json['别名表']&&typeof json['别名表']==='object')?json['别名表']:{};
 const catData=(json['分类表']&&typeof json['分类表']==='object')?json['分类表']:{};
+const autoData=(json['自动表']&&typeof json['自动表']==='object')?json['自动表']:{};
 let ok=0,skip=0;
 rawDishes.forEach(d=>{
     if(!d||typeof d.name!=='string'||!d.name.trim()||!Array.isArray(d.ingredients)||d.ingredients.length===0){skip++;return;}
@@ -988,6 +998,7 @@ rawDishes.forEach(d=>{
 if(ok===0){uiAlert(`导入失败：${rawDishes.length} 条记录全部不符合格式`, { title:'导入失败', icon:'⚠️' });input.value='';return;}
 for(let k in aliasData){if(k&&k!==CATEGORY_KEY&&typeof aliasData[k]==='string')aliases[k]=aliasData[k];}
 for(let k in catData){if(k&&typeof catData[k]==='string'&&ALL_CATEGORIES.includes(catData[k]))customCategories[k]=catData[k];}
+for(let k in autoData){if(k&&autoData[k])autoCategories[k]=true;}
 saveLocalData();renderRecipeList();renderAliasList();updateMissingCount();renderCategoryManager();
 showToast(`✅ 已导入 ${ok} 道菜`);
 if(storageMode==='cloud' && currentUser){await syncLocalToCloud()}
@@ -1910,7 +1921,7 @@ document.addEventListener('focusout', e => {
     setTimeout(syncKeyboardOffset, 120);
 });
 
-const APP_VERSION = 'V1.2.13';
+const APP_VERSION = 'V1.2.14';
 (function(){ const el = document.getElementById('app-ver'); if(el) el.textContent = APP_VERSION; })();
 
 if ('serviceWorker' in navigator) {
