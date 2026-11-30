@@ -297,6 +297,9 @@ input[type=text],input[type=number],input[type=email],input[type=password],selec
       <div class="accordion-body">
           <p class="hint">系统已自动分类。如需调整，可在此搜索并修改。</p>
           <input type="text" id="cat-search" placeholder="输入食材名快速搜索（如：烤肠）..." oninput="renderCategoryManager()" style="margin-bottom:8px;">
+          <select id="cat-filter-select" onchange="renderCategoryManager()" style="margin-bottom:8px;width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;background:#fff;">
+              <option value="">全部分类</option>
+          </select>
           <div class="batch-bar">
               <select id="batch-cat-select">
                   <option value="">-- 选择要批量改成的分类 --</option>
@@ -590,6 +593,7 @@ function applyPendingOpsToMemory(ops){
 
 const ALL_CATEGORIES = ['🥩 肉蛋水产', '🥬 蔬菜菌菇', '🧊 冻品/半成品', '🧂 粮油调料', '🧈 豆制品', '📦 其他物资'];
 const CATEGORY_KEY = '__CATEGORIES__';
+const AUTO_KEY = '__AUTO_CATEGORIES__'; // 系统自动猜测入库的食材标记（name:true）
 
 function initBatchSelect() {
     const sel = document.getElementById('batch-cat-select');
@@ -791,6 +795,8 @@ recipes={};aliases={};customCategories={};
 (aliasesRes.data||[]).forEach(row=>{
     if(row.alias === CATEGORY_KEY) {
         try { customCategories = JSON.parse(row.target_dish); } catch(e){}
+    } else if(row.alias === AUTO_KEY) {
+        try { autoCategories = JSON.parse(row.target_dish) || {}; } catch(e){}
     } else {
         aliases[row.alias]=row.target_dish;
     }
@@ -835,6 +841,10 @@ async function manualPullCloud() {
 
 function renderCategoryManager() {
     const box = document.getElementById('category-manager');
+    const filterSel = document.getElementById('cat-filter-select');
+    if(filterSel && filterSel.options.length <= 1){
+        filterSel.innerHTML = '<option value="">全部分类</option>' + ALL_CATEGORIES.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    }
     let allIngredients = new Set();
     Object.values(recipes).forEach(ings => ings.forEach(ing => {
         if (!ing.name.startsWith('【备注】')) allIngredients.add(ing.name);
@@ -842,6 +852,8 @@ function renderCategoryManager() {
     let sortedIngredients = Array.from(allIngredients).sort((a,b)=>a.localeCompare(b,'zh'));
     const keyword = (document.getElementById('cat-search').value || '').trim().toLowerCase();
     if(keyword) sortedIngredients = sortedIngredients.filter(name => name.toLowerCase().includes(keyword));
+    const filterCat = filterSel ? filterSel.value : '';
+    if(filterCat) sortedIngredients = sortedIngredients.filter(name => getIngredientCategory(name) === filterCat);
     if(sortedIngredients.length === 0) { box.innerHTML = '<div class="hint">没有找到匹配的食材。</div>'; return; }
     let html = '';
     sortedIngredients.forEach(ing => {
@@ -867,6 +879,11 @@ async function saveCategoryCloud(){
     { onConflict: 'alias' }
   );
   if(error) throw error;
+  const { error: e2 } = await supabaseClient.from('aliases').upsert(
+    { alias: AUTO_KEY, target_dish: JSON.stringify(autoCategories) },
+    { onConflict: 'alias' }
+  );
+  if(e2) throw e2;
 }
 
 async function changeIngredientCategory(ingName, newCat) {
@@ -1921,7 +1938,7 @@ document.addEventListener('focusout', e => {
     setTimeout(syncKeyboardOffset, 120);
 });
 
-const APP_VERSION = 'V1.3.2';
+const APP_VERSION = 'V1.3.3';
 (function(){ const el = document.getElementById('app-ver'); if(el) el.textContent = APP_VERSION; })();
 
 if ('serviceWorker' in navigator) {
