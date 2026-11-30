@@ -840,17 +840,19 @@ async function manualPullCloud() {
 }
 
 function renderCategoryManager() {
+  try {
     const box = document.getElementById('category-manager');
     const filterSel = document.getElementById('cat-filter-select');
     if(filterSel && filterSel.options.length <= 1){
         filterSel.innerHTML = '<option value="">全部分类</option>' + ALL_CATEGORIES.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
     }
     let allIngredients = new Set();
-    Object.values(recipes).forEach(ings => ings.forEach(ing => {
+    Object.values(recipes||{}).forEach(ings => ings.forEach(ing => {
         if (!ing.name.startsWith('【备注】')) allIngredients.add(ing.name);
     }));
     let sortedIngredients = Array.from(allIngredients).sort((a,b)=>a.localeCompare(b,'zh'));
-    const keyword = (document.getElementById('cat-search').value || '').trim().toLowerCase();
+    const kwEl = document.getElementById('cat-search');
+    const keyword = (kwEl && kwEl.value || '').trim().toLowerCase();
     if(keyword) sortedIngredients = sortedIngredients.filter(name => name.toLowerCase().includes(keyword));
     const filterCat = filterSel ? filterSel.value : '';
     if(filterCat) sortedIngredients = sortedIngredients.filter(name => getIngredientCategory(name) === filterCat);
@@ -870,6 +872,7 @@ function renderCategoryManager() {
         </div>`;
     });
     box.innerHTML = html;
+  } catch(err) { console.warn('renderCategoryManager:', err); }
 }
 
 async function saveCategoryCloud(){
@@ -1938,7 +1941,7 @@ document.addEventListener('focusout', e => {
     setTimeout(syncKeyboardOffset, 120);
 });
 
-const APP_VERSION = 'V1.3.3';
+const APP_VERSION = 'V1.3.4';
 (function(){ const el = document.getElementById('app-ver'); if(el) el.textContent = APP_VERSION; })();
 
 if ('serviceWorker' in navigator) {
