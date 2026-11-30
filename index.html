@@ -918,6 +918,11 @@ rows.forEach(r=>{
     if(n&&!isNaN(a))ings.push({name:n,amount:a,unit:u})
 });
 if (noteVal) { ings.push({name: `【备注】${noteVal}`, amount: 0, unit: ''}); }
+// 半自动：分类库里没有的食材，自动把系统猜测分类写入，后续可在分类管理手动改
+ings.forEach(ing=>{
+    if(ing.name.startsWith('【备注】')) return;
+    if(!customCategories[ing.name]) customCategories[ing.name] = getIngredientCategory(ing.name);
+});
 if(ings.length===0)return uiAlert('请至少填写一条有效食材', { title:'缺少食材', icon:'🥬' });
 if(editingDishName&&editingDishName!==name)delete recipes[editingDishName];
 recipes[name]=ings;saveLocalData();
@@ -935,6 +940,7 @@ if(editingDishName&&editingDishName!==name){
         pendingSync.push({type:'deleteDish',name:editingDishName}); savePendingSync();
     }
 }
+try{ await saveCategoryCloud(); }catch(catErr){ pendingSync.push({type:'saveCategory',data:customCategories}); savePendingSync(); }
 showToast('✅ 已保存到云端');
 }catch(err){
 pendingSync.push({type:'saveDish',data:{dish_name:name,ingredients:ings}});savePendingSync();
@@ -1904,7 +1910,7 @@ document.addEventListener('focusout', e => {
     setTimeout(syncKeyboardOffset, 120);
 });
 
-const APP_VERSION = 'V1.2.12';
+const APP_VERSION = 'V1.2.13';
 (function(){ const el = document.getElementById('app-ver'); if(el) el.textContent = APP_VERSION; })();
 
 if ('serviceWorker' in navigator) {
