@@ -850,7 +850,7 @@ function renderCategoryManager() {
         const auto = !!autoCategories[ing];
         const tag = auto
             ? '<span style="font-size:11px;color:#9e9e9e;background:#f0f0f0;padding:1px 6px;border-radius:4px;margin-left:6px">自动</span>'
-            : '<span style="font-size:11px;color:#2e7d32;background:#e8f5e9;padding:1px 6px;border-radius:4px;margin-left:6px">手动</span>';
+            : '';
         html += `<div class="cat-edit-item">
             <input type="checkbox" class="checkbox-item cat-checkbox" value="${esc(ing)}">
             <span>${esc(ing)}${tag}</span>
@@ -1921,7 +1921,7 @@ document.addEventListener('focusout', e => {
     setTimeout(syncKeyboardOffset, 120);
 });
 
-const APP_VERSION = 'V1.3.0';
+const APP_VERSION = 'V1.3.1';
 (function(){ const el = document.getElementById('app-ver'); if(el) el.textContent = APP_VERSION; })();
 
 if ('serviceWorker' in navigator) {
