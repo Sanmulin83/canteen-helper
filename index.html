@@ -1296,7 +1296,7 @@ function checkFirstDayFrozenNotice(){
     });
     if(!hits.length) return '';
     const lines = hits.map(h => `${esc(h.dish)}（${h.frozen.map(esc).join('、')}）`).join('；');
-    return `<div class="warn" style="background:#ffebee;color:#c62828;border:1px solid #ef9a9a;font-weight:bold;padding:10px 12px;border-radius:8px;margin-bottom:10px;font-size:14px;line-height:1.6">⚠️ 第一天（${esc(first)}）午餐含冻品/半成品：${lines}<br>需提醒制表老师更改菜品！</div>`;
+    return `<div class="warn" style="background:#ffebee;color:#c62828;border:1px solid #ef9a9a;font-weight:bold;padding:10px 12px;border-radius:8px;margin-bottom:10px;font-size:14px;line-height:1.6">⚠️ 第一天（${esc(first)}）午餐含冻品/半成品：${lines}</div>`;
 }
 
 function renderWeeklyMenu(){
@@ -1941,7 +1941,7 @@ document.addEventListener('focusout', e => {
     setTimeout(syncKeyboardOffset, 120);
 });
 
-const APP_VERSION = 'V1.3.4';
+const APP_VERSION = 'V1.3.5';
 (function(){ const el = document.getElementById('app-ver'); if(el) el.textContent = APP_VERSION; })();
 
 if ('serviceWorker' in navigator) {
