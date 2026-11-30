@@ -1235,6 +1235,28 @@ function selectMenuDay(dayIdx){
     renderWeeklyMenu();
 }
 
+function checkFirstDayFrozenNotice(){
+    if(!menu) return '';
+    const days = Object.keys(menu);
+    if(!days.length) return '';
+    const first = days[0];
+    const hits = [];
+    (menu[first] || []).forEach(dish => {
+        if(!dish.startsWith('【午】')) return;
+        const ings = findRecipe(dish);
+        if(!ings) return;
+        const frozen = [];
+        ings.forEach(ing => {
+            if(ing.name.startsWith('【备注】')) return;
+            if(getIngredientCategory(ing.name) === '🧊 冻品/半成品') frozen.push(ing.name);
+        });
+        if(frozen.length) hits.push({ dish: dish.replace('【午】',''), frozen });
+    });
+    if(!hits.length) return '';
+    const lines = hits.map(h => `${esc(h.dish)}（${h.frozen.map(esc).join('、')}）`).join('；');
+    return `<div class="warn" style="background:#ffebee;color:#c62828;border:1px solid #ef9a9a;font-weight:bold;padding:10px 12px;border-radius:8px;margin-bottom:10px;font-size:14px;line-height:1.6">⚠️ 第一天（${esc(first)}）午餐含冻品/半成品：${lines}<br>该冻品没有前一天可提前采购，需当天备齐并提前解冻。</div>`;
+}
+
 function renderWeeklyMenu(){
     if(!menu) return; 
     const days = Object.keys(menu);
@@ -1273,6 +1295,7 @@ function renderWeeklyMenu(){
     }).join('');
 
     document.getElementById('weekly-menu').innerHTML = `
+        ${checkFirstDayFrozenNotice()}
         <div class="menu-day-tabs">${tabsHtml}</div>
         <div class="menu-day-card">
             <div class="menu-day-title">${esc(day)}<span class="menu-day-count">${dishes.length} 道${menuEditMode?' · 编辑中':''}</span></div>
@@ -1878,7 +1901,7 @@ document.addEventListener('focusout', e => {
     setTimeout(syncKeyboardOffset, 120);
 });
 
-const APP_VERSION = 'V1.2.9';
+const APP_VERSION = 'V1.2.10';
 (function(){ const el = document.getElementById('app-ver'); if(el) el.textContent = APP_VERSION; })();
 
 if ('serviceWorker' in navigator) {
