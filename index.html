@@ -206,7 +206,7 @@ input[type=text],input[type=number],input[type=email],input[type=password],selec
   <h2>采购清单</h2>
   
   <div class="switch-container">
-      <span><b>🧊 午餐冻品提前一天采购</b>（仅午餐冻品并入次日；晚餐冻品当天采购）</span>
+      <span><b>🧊 午餐冻品提前一天采购</b>（当天采购单自动并入次日午餐的冻品一起买；晚餐冻品当天采购）</span>
       <input type="checkbox" id="merge-frozen-toggle" onchange="saveToggleState()">
   </div>
 
@@ -1904,7 +1904,7 @@ document.addEventListener('focusout', e => {
     setTimeout(syncKeyboardOffset, 120);
 });
 
-const APP_VERSION = 'V1.2.10';
+const APP_VERSION = 'V1.2.11';
 (function(){ const el = document.getElementById('app-ver'); if(el) el.textContent = APP_VERSION; })();
 
 if ('serviceWorker' in navigator) {
