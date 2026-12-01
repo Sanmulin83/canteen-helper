@@ -1707,7 +1707,7 @@ function buildDayCard(day){
 
 function copyWechat(day){
     const items = getCalculatedDayItems(day);
-    let text = '';
+    let text = `${day}采购清单\n`;
     let categoryItems = {};
     items.forEach(it => {
         let cat = getIngredientCategory(it.name);
@@ -1737,7 +1737,7 @@ function copyCategoryWechat(day) {
             categoryItems[cat][key].qty += it.qty;
         });
     });
-    let text = '';
+    let text = `${day==='all'?'一周':day}采购清单\n`;
     const sortedCats = Object.keys(categoryItems).sort();
     sortedCats.forEach(cat => {
         text += `【${cat}】\n`;
@@ -1937,7 +1937,7 @@ document.addEventListener('focusout', e => {
     setTimeout(syncKeyboardOffset, 120);
 });
 
-const APP_VERSION = 'V1.3.7';
+const APP_VERSION = 'V1.3.8';
 (function(){ const el = document.getElementById('app-ver'); if(el) el.textContent = APP_VERSION; })();
 
 if ('serviceWorker' in navigator) {
