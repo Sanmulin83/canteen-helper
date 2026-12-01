@@ -1718,8 +1718,7 @@ function copyWechat(day){
     sortedCats.forEach(cat => {
         text += `【${cat}】\n`;
         let catItems = categoryItems[cat].sort((a,b)=>a.name.localeCompare(b.name,'zh'));
-        catItems.forEach(it => { text += `${it.name} ${Math.round(it.qty*100)/100}${it.unit}\n`; });
-        text += `\n`;
+        text += catItems.map(it => `${it.name} ${Math.round(it.qty*100)/100}${it.unit}`).join('、') + `\n\n`;
     });
     text += `—— 请按清单采购，谢谢！`;
     copyTextWithFallback(text).then(ok => {
@@ -1744,8 +1743,7 @@ function copyCategoryWechat(day) {
     sortedCats.forEach(cat => {
         text += `【${cat}】\n`;
         let items = Object.values(categoryItems[cat]).sort((a,b)=>a.name.localeCompare(b.name,'zh'));
-        items.forEach(it => { text += `${it.name} ${Math.round(it.qty*100)/100}${it.unit}\n`; });
-        text += `\n`;
+        text += items.map(it => `${it.name} ${Math.round(it.qty*100)/100}${it.unit}`).join('、') + `\n\n`;
     });
     text += `—— 请按分类采购，谢谢！`;
     copyTextWithFallback(text).then(ok => {
@@ -1941,7 +1939,7 @@ document.addEventListener('focusout', e => {
     setTimeout(syncKeyboardOffset, 120);
 });
 
-const APP_VERSION = 'V1.3.5';
+const APP_VERSION = 'V1.3.6';
 (function(){ const el = document.getElementById('app-ver'); if(el) el.textContent = APP_VERSION; })();
 
 if ('serviceWorker' in navigator) {
