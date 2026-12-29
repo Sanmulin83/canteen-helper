@@ -1757,9 +1757,16 @@ function clearRecipeSearch(){
 
 function renderRecipeList(){
 const box=document.getElementById('recipe-list');const keyword=document.getElementById('recipe-search').value.trim().toLowerCase();
+/* 别名反向索引：命中的别名 -> 它映射到的主菜名，保证用别名也能搜到配方 */
+const aliasHits={};
+if(keyword){Object.keys(aliases).forEach(a=>{if(a===CATEGORY_KEY||a===AUTO_KEY)return;if(a.toLowerCase().includes(keyword)){const t=aliases[a];if(t)(aliasHits[t]=aliasHits[t]||[]).push(a);}});}
 let names=(currentRecipeView==='missing'?getMissingDishes():Object.keys(recipes)).filter(name=>{
-if(!keyword)return true;if(name.toLowerCase().includes(keyword))return true;
-const ings=recipes[name];if(ings&&Array.isArray(ings))return ings.some(ing=>ing.name.toLowerCase().includes(keyword));return false;
+if(!keyword)return true;
+if(name.toLowerCase().includes(keyword))return true;
+const ings=recipes[name];
+if(ings&&Array.isArray(ings)&&ings.some(ing=>ing&&ing.name&&ing.name.toLowerCase().includes(keyword)))return true;
+if(aliasHits[name])return true;
+return false;
 }).sort();
 box.innerHTML=names.map(name=>{
 const isMissing=!recipes[name];let ingsHtml='';let noteHtml='';
@@ -1775,6 +1782,7 @@ if(isMissing){
     ingsHtml=normalIngs.map(i=>{const isMatch=keyword&&i.name.toLowerCase().includes(keyword);return isMatch?`<b style="color:#4CAF50">${esc(i.name)}${esc(i.amount)}${esc(i.unit)}</b>`:`${esc(i.name)}${esc(i.amount)}${esc(i.unit)}`}).join('、');
 }
 let titleHtml = esc(name);
+if (aliasHits[name]) titleHtml += `<span style="margin-left:6px;font-size:11px;font-weight:normal;color:#1565c0;background:#e3f2fd;padding:1px 6px;border-radius:10px;">🔗 ${esc(aliasHits[name].join('、'))}</span>`;
 if (isMissing) titleHtml += `<span class="badge-missing">需补全</span>`;
 return `<div class="card" style="margin-bottom:8px;padding:12px;border-left:4px solid ${isMissing?'#ffb74d':'#4CAF50'}">
 <div style="display:flex;justify-content:space-between;align-items:flex-start">
@@ -1937,7 +1945,7 @@ document.addEventListener('focusout', e => {
     setTimeout(syncKeyboardOffset, 120);
 });
 
-const APP_VERSION = 'V1.3.8';
+const APP_VERSION = 'V1.3.9';
 (function(){ const el = document.getElementById('app-ver'); if(el) el.textContent = APP_VERSION; })();
 
 if ('serviceWorker' in navigator) {
