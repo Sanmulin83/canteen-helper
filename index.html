@@ -673,94 +673,116 @@ localStorage.setItem('season_mode', m);
 location.reload();
 }
 
-async function processPendingSync() {
-    if (pendingSync.length === 0) return;
-    if (!currentUser) return;
-    document.getElementById('sync-status').innerHTML = `🔄 <b>正在补传离线修改 (${pendingSync.length})...</b>`;
-
-    const groups = { saveDish: [], deleteDish: [], addAlias: [], deleteAlias: [] };
-    const catOps = [];
-    const menuOps = [];
-    pendingSync.forEach(op => {
-        if (op.type === 'saveCategory') catOps.push(op);
-        else if (op.type === 'saveMenu') menuOps.push(op);
-        else if (groups[op.type]) groups[op.type].push(op);
+/* ===== 离线队列整理：同一目标只保留最后一次操作，并保留原有先后顺序 ===== */
+function pendingOpKey(op){
+    if(!op) return null;
+    switch(op.type){
+        case 'saveDish': return 'dish:' + ((op.data&&op.data.dish_name)||'');
+        case 'deleteDish': return 'dish:' + (op.name||'');
+        case 'addAlias': return 'alias:' + ((op.data&&op.data.alias)||'');
+        case 'deleteAlias': return 'alias:' + (op.name||'');
+        case 'saveCategory': return 'category';
+        case 'saveMenu': return 'menu';
+        default: return 'other:' + JSON.stringify(op);
+    }
+}
+function normalizePendingOps(){
+    const order=[], map=new Map();
+    (pendingSync||[]).forEach(op=>{
+        const k=pendingOpKey(op);
+        if(k===null) return;
+        if(!map.has(k)) order.push(k);
+        map.set(k,op); // 后来者覆盖，但保持首次出现的位置，防止顺序被打乱
     });
-    const lastCatOp = catOps.length > 0 ? catOps[catOps.length - 1] : null;
-    const lastMenuOp = menuOps.length > 0 ? menuOps[menuOps.length - 1] : null;
-
-    const succeeded = new Set();
-    const markSucceeded = (op) => succeeded.add(op);
-
-    for (let i = 0; i < groups.saveDish.length; i += 50) {
-        const batch = groups.saveDish.slice(i, i + 50);
-        try {
-            const { error } = await supabaseClient.from(tn('recipes')).upsert(batch.map(op => op.data), { onConflict: 'dish_name' });
-            if (error) throw error;
-            batch.forEach(markSucceeded);
-        } catch (err) { console.error('saveDish 失败', err); }
-    }
-
-    for (const op of groups.deleteDish) {
-        try {
+    return order.map(k=>map.get(k));
+}
+/* 某道菜刚成功写入/删除到云端时，丢掉队列中关于它的旧操作，避免旧删除指令回来把新菜删掉 */
+function dropPendingForDish(name){
+    if(!name) return;
+    const before=pendingSync.length;
+    pendingSync=pendingSync.filter(op=>{
+        if(!op) return false;
+        if(op.type==='saveDish') return !(op.data&&op.data.dish_name===name);
+        if(op.type==='deleteDish') return op.name!==name;
+        return true;
+    });
+    if(pendingSync.length!==before) savePendingSync();
+}
+function pendingErrText(err){
+    if(!err) return '';
+    return err.message || err.details || err.error_description || err.hint || (err.code?('错误码 '+err.code):'') || String(err);
+}
+async function applyPendingOp(op){
+    switch(op.type){
+        case 'saveDish': {
+            const d=op.data||{};
+            if(!d.dish_name) return;
+            const { error } = await supabaseClient.from(tn('recipes'))
+                .upsert({ dish_name:d.dish_name, ingredients:Array.isArray(d.ingredients)?d.ingredients:[] }, { onConflict:'dish_name' });
+            if(error) throw error; return;
+        }
+        case 'deleteDish': {
+            if(!op.name) return;
+            /* 内存里仍有这道菜，说明它已被重新保存过，这条旧删除指令作废 */
+            if(recipes[op.name]) return;
             const { error } = await supabaseClient.from(tn('recipes')).delete().eq('dish_name', op.name);
-            if (error) throw error;
-            markSucceeded(op);
-        } catch (err) { console.error('deleteDish 失败', err); }
-    }
-
-    for (let i = 0; i < groups.addAlias.length; i += 50) {
-        const batch = groups.addAlias.slice(i, i + 50);
-        try {
-            const { error } = await supabaseClient.from('aliases').upsert(batch.map(op => op.data), { onConflict: 'alias' });
-            if (error) throw error;
-            batch.forEach(markSucceeded);
-        } catch (err) { console.error('addAlias 失败', err); }
-    }
-
-    for (const op of groups.deleteAlias) {
-        try {
+            if(error) throw error; return;
+        }
+        case 'addAlias': {
+            const d=op.data||{};
+            if(!d.alias) return;
+            const { error } = await supabaseClient.from('aliases').upsert({ alias:d.alias, target_dish:d.target_dish }, { onConflict:'alias' });
+            if(error) throw error; return;
+        }
+        case 'deleteAlias': {
+            if(!op.name) return;
+            /* 映射又加回来了，旧删除指令作废 */
+            if(aliases[op.name]!==undefined) return;
             const { error } = await supabaseClient.from('aliases').delete().eq('alias', op.name);
-            if (error) throw error;
-            markSucceeded(op);
-        } catch (err) { console.error('deleteAlias 失败', err); }
-    }
-
-    if (lastCatOp) {
-        try {
+            if(error) throw error; return;
+        }
+        case 'saveCategory': {
             const { error } = await supabaseClient.from('aliases').upsert(
-                { alias: CATEGORY_KEY, target_dish: JSON.stringify(lastCatOp.data) },
-                { onConflict: 'alias' }
-            );
-            if (error) throw error;
-            catOps.forEach(markSucceeded);
-        } catch (err) { console.error('saveCategory 失败', err); }
-    }
-
-    if (lastMenuOp) {
-        try {
-            const menuData = lastMenuOp.data || {};
-            const { error: delErr } = await supabaseClient.from(tn('menu')).delete().not('day_key', 'is', null);
-            if (delErr) throw delErr;
-            for (const day of Object.keys(menuData)) {
+                { alias: CATEGORY_KEY, target_dish: JSON.stringify(op.data||{}) }, { onConflict:'alias' });
+            if(error) throw error; return;
+        }
+        case 'saveMenu': {
+            const menuData=op.data||{};
+            const { error: delErr } = await supabaseClient.from(tn('menu')).delete().not('day_key','is',null);
+            if(delErr) throw delErr;
+            for(const day of Object.keys(menuData)){
                 const { error } = await supabaseClient.from(tn('menu')).upsert(
-                    { day_key: day, dishes: Array.isArray(menuData[day]) ? menuData[day] : [] },
-                    { onConflict: 'day_key' }
-                );
-                if (error) throw error;
+                    { day_key: day, dishes: Array.isArray(menuData[day]) ? menuData[day] : [] }, { onConflict:'day_key' });
+                if(error) throw error;
             }
-            menuOps.forEach(markSucceeded);
-        } catch (err) { console.error('saveMenu 失败', err); }
+            return;
+        }
+        default: return;
     }
+}
+async function processPendingSync() {
+    if(!currentUser) return;
+    if(pendingSync.length === 0) return;
+    const statusEl=document.getElementById('sync-status');
+    const total=pendingSync.length;
+    if(statusEl) statusEl.innerHTML = `🔄 <b>正在补传离线修改 (${total})...</b>`;
 
-    pendingSync = pendingSync.filter(op => !succeeded.has(op));
+    /* 逐条重试：按原始先后顺序执行，单条失败不影响其它条，也不会因批内重复键整批报错 */
+    const ops = normalizePendingOps();
+    const failed=[]; let firstErr='';
+    for(const op of ops){
+        try{ await applyPendingOp(op); }
+        catch(err){ failed.push(op); if(!firstErr) firstErr=pendingErrText(err); console.error('待同步失败', op, err); }
+    }
+    pendingSync = failed;
     savePendingSync();
 
-    if (pendingSync.length === 0) {
-        document.getElementById('sync-status').innerHTML = `🟢 <b>已连接云端（数据实时同步）</b>`;
+    if(pendingSync.length === 0){
+        if(statusEl) statusEl.innerHTML = `🟢 <b>已连接云端（数据实时同步）</b>`;
         showToast('✅ 离线修改已全部补传');
-    } else {
-        document.getElementById('sync-status').innerHTML = `<span style="color:#E65100">🟡 离线缓存中，剩余 ${pendingSync.length} 条待同步</span>`;
+        renderRecipeList(); renderAliasList(); renderCategoryManager(); updateMissingCount();
+    }else{
+        if(statusEl) statusEl.innerHTML = `<span style="color:#E65100">🟡 离线缓存中，剩余 ${pendingSync.length} 条待同步${firstErr?('：'+esc(firstErr)):''}</span>`;
     }
 }
 
@@ -969,6 +991,7 @@ if(editingDishName&&editingDishName!==name){
     }
 }
 try{ await saveCategoryCloud(); }catch(catErr){ pendingSync.push({type:'saveCategory',data:customCategories}); savePendingSync(); }
+dropPendingForDish(name); // 清掉队列里这道菜的旧操作，避免旧删除指令回来删掉刚存的菜
 showToast('✅ 已保存到云端');
 }catch(err){
 pendingSync.push({type:'saveDish',data:{dish_name:name,ingredients:ings}});savePendingSync();
@@ -1099,7 +1122,7 @@ catch(err){pendingSync.push({type:'deleteDish',name:name});savePendingSync();}
 }else{
 pendingSync.push({type:'deleteDish',name:name}); savePendingSync();
 }
-showToast('已删除');renderRecipeList();updateMissingCount();renderCategoryManager();if(menu)onShoppingDayChange(document.getElementById('shopping-day-select').value);
+dropPendingForDish(name);showToast('已删除');renderRecipeList();updateMissingCount();renderCategoryManager();if(menu)onShoppingDayChange(document.getElementById('shopping-day-select').value);
 }
 
 function findRecipe(dishName){
@@ -1945,7 +1968,7 @@ document.addEventListener('focusout', e => {
     setTimeout(syncKeyboardOffset, 120);
 });
 
-const APP_VERSION = 'V1.3.9';
+const APP_VERSION = 'V1.4.0';
 (function(){ const el = document.getElementById('app-ver'); if(el) el.textContent = APP_VERSION; })();
 
 if ('serviceWorker' in navigator) {
