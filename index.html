@@ -799,22 +799,35 @@ async function loadData(){
     }
 }
 
+// 分页拉全量：云端接口单次最多只返回 1000 行，配方表已超 1000 条，
+// 不分页会导致排在 1000 行之后的菜“保存成功但刷新后消失、搜索也查不到”
+async function fetchAllRows(table, selectCols){
+const PAGE=1000; let from=0; const out=[];
+while(true){
+    const { data, error } = await supabaseClient.from(table).select(selectCols||'*').range(from, from+PAGE-1);
+    if(error) throw error;
+    const rows=data||[];
+    for(let i=0;i<rows.length;i++) out.push(rows[i]);
+    if(rows.length<PAGE) break;
+    from+=PAGE;
+    if(from>50000) break;
+}
+return out;
+}
+
 async function loadDataCloud(){
 if(!currentUser) return;
 const pendingSnapshot = JSON.parse(JSON.stringify(pendingSync || []));
 try{
-const [recipesRes, aliasesRes, menuRes] = await Promise.all([
-    supabaseClient.from(tn('recipes')).select('*'),
-    supabaseClient.from('aliases').select('*'),
-    supabaseClient.from(tn('menu')).select('*')
+const [recipesRows, aliasesRows, menuRows] = await Promise.all([
+    fetchAllRows(tn('recipes')),
+    fetchAllRows('aliases'),
+    fetchAllRows(tn('menu'))
 ]);
-if(recipesRes.error) throw recipesRes.error;
-if(aliasesRes.error) throw aliasesRes.error;
-if(menuRes.error) throw menuRes.error;
 
 recipes={};aliases={};customCategories={};
-(recipesRes.data||[]).forEach(row=>{recipes[row.dish_name]=row.ingredients});
-(aliasesRes.data||[]).forEach(row=>{
+(recipesRows||[]).forEach(row=>{recipes[row.dish_name]=row.ingredients});
+(aliasesRows||[]).forEach(row=>{
     if(row.alias === CATEGORY_KEY) {
         try { customCategories = JSON.parse(row.target_dish); } catch(e){}
     } else if(row.alias === AUTO_KEY) {
@@ -823,11 +836,11 @@ recipes={};aliases={};customCategories={};
         aliases[row.alias]=row.target_dish;
     }
 });
-if (Array.isArray(menuRes.data)) {
+if (Array.isArray(menuRows)) {
     const hasPendingMenu = (pendingSnapshot || []).some(op => op && (op.type === 'saveMenu' || op.type === 'deleteMenu'));
     if (!hasPendingMenu) {
         const m = {};
-        menuRes.data.forEach(row => {
+        menuRows.forEach(row => {
             if (row && row.day_key && Array.isArray(row.dishes)) m[row.day_key] = row.dishes;
         });
         menu = Object.keys(m).length > 0 ? m : null;
@@ -1968,7 +1981,7 @@ document.addEventListener('focusout', e => {
     setTimeout(syncKeyboardOffset, 120);
 });
 
-const APP_VERSION = 'V1.4.0';
+const APP_VERSION = 'V1.4.1';
 (function(){ const el = document.getElementById('app-ver'); if(el) el.textContent = APP_VERSION; })();
 
 if ('serviceWorker' in navigator) {
